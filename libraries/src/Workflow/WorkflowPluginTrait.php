@@ -10,6 +10,7 @@
 namespace Joomla\CMS\Workflow;
 
 use Joomla\CMS\Form\Form;
+use Joomla\Utilities\ArrayHelper;
 
 // phpcs:disable PSR1.Files.SideEffects
 \defined('_JEXEC') or die;
@@ -38,7 +39,11 @@ trait WorkflowPluginTrait
 
         $workflow = $this->getWorkflow($workflow_id);
 
-        if (empty($workflow->id) || !$this->isSupported($workflow->extension)) {
+        if (
+            empty($workflow->id)
+            || !$this->isSupported($workflow->extension)
+            || !$this->checkIncludedAndExcludedWorkflows((int) $workflow->id)
+        ) {
             return false;
         }
 
@@ -123,6 +128,52 @@ trait WorkflowPluginTrait
         }
 
         return true;
+    }
+
+    /**
+     * Check if the plugin works in this workflow, by the plugin parameters
+     * "workflows_included" and "workflows_excluded" (lists of workflow IDs).
+     *
+     * Both empty: all workflows. Included not empty: only those. Excluded: never those.
+     * A workflow in both lists (which the Workflowlists form rule refuses) is excluded.
+     *
+     * @param   integer  $workflowId  The workflow ID
+     *
+     * @return  boolean
+     *
+     * @since   __DEPLOY_VERSION__
+     */
+    protected function checkIncludedAndExcludedWorkflows(int $workflowId): bool
+    {
+        if ($workflowId <= 0) {
+            return false;
+        }
+
+        $included = ArrayHelper::toInteger(array_filter((array) $this->params->get('workflows_included', [])));
+        $excluded = ArrayHelper::toInteger(array_filter((array) $this->params->get('workflows_excluded', [])));
+
+        if (\in_array($workflowId, $excluded, true)) {
+            return false;
+        }
+
+        return empty($included) || \in_array($workflowId, $included, true);
+    }
+
+    /**
+     * Check if the plugin works in the workflow of a transition, as passed by the
+     * onWorkflowBeforeTransition and onWorkflowAfterTransition events.
+     *
+     * @param   object  $transition  The transition
+     *
+     * @return  boolean
+     *
+     * @since   __DEPLOY_VERSION__
+     */
+    protected function checkTransitionWorkflow($transition): bool
+    {
+        return \is_object($transition)
+            && isset($transition->workflow_id)
+            && $this->checkIncludedAndExcludedWorkflows((int) $transition->workflow_id);
     }
 
     /**

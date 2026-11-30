@@ -267,7 +267,7 @@ final class Publishing extends CMSPlugin implements SubscriberInterface
         $transition = $event->getArgument('transition');
         $pks        = $event->getArgument('pks');
 
-        if (!$this->isSupported($context) || !is_numeric($transition->options->get('publishing'))) {
+        if (!$this->isSupported($context) || !$this->checkTransitionWorkflow($transition) || !is_numeric($transition->options->get('publishing'))) {
             return true;
         }
 
@@ -321,7 +321,7 @@ final class Publishing extends CMSPlugin implements SubscriberInterface
         $transition    = $event->getArgument('transition');
         $pks           = $event->getArgument('pks');
 
-        if (!$this->isSupported($context)) {
+        if (!$this->isSupported($context) || !$this->checkTransitionWorkflow($transition)) {
             return true;
         }
 

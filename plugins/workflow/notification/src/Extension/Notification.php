@@ -123,7 +123,7 @@ final class Notification extends CMSPlugin implements SubscriberInterface
         $transition    = $event->getArgument('transition');
         $pks           = $event->getArgument('pks');
 
-        if (!$this->isSupported($context)) {
+        if (!$this->isSupported($context) || !$this->checkTransitionWorkflow($transition)) {
             return;
         }
 

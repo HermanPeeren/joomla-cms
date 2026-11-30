@@ -38,6 +38,24 @@
 					multiple="multiple"
 					layout="joomla.form.field.list-fancy-select"
 				/>
+				<field
+					name="workflows_included"
+					type="Workflows"
+					label="JWORKFLOW_WORKFLOWS_INCLUDED_LABEL"
+					description="JWORKFLOW_WORKFLOWS_INCLUDED_DESCRIPTION"
+					multiple="multiple"
+					layout="joomla.form.field.list-fancy-select"
+					validate="Workflowlists"
+				/>
+				<field
+					name="workflows_excluded"
+					type="Workflows"
+					label="JWORKFLOW_WORKFLOWS_EXCLUDED_LABEL"
+					description="JWORKFLOW_WORKFLOWS_EXCLUDED_DESCRIPTION"
+					multiple="multiple"
+					layout="joomla.form.field.list-fancy-select"
+					validate="Workflowlists"
+				/>
 			</fieldset>
 		</fields>
 	</config>

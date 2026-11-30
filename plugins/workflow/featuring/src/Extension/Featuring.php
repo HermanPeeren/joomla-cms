@@ -246,7 +246,7 @@ final class Featuring extends CMSPlugin implements SubscriberInterface
         $transition = $event->getArgument('transition');
         $pks        = $event->getArgument('pks');
 
-        if (!$this->isSupported($context) || !is_numeric($transition->options->get('featuring'))) {
+        if (!$this->isSupported($context) || !$this->checkTransitionWorkflow($transition) || !is_numeric($transition->options->get('featuring'))) {
             return true;
         }
 
@@ -308,7 +308,7 @@ final class Featuring extends CMSPlugin implements SubscriberInterface
         $transition    = $event->getArgument('transition');
         $pks           = $event->getArgument('pks');
 
-        if (!$this->isSupported($context)) {
+        if (!$this->isSupported($context) || !$this->checkTransitionWorkflow($transition)) {
             return;
         }
 
