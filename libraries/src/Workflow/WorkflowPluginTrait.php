@@ -9,7 +9,10 @@
 
 namespace Joomla\CMS\Workflow;
 
+use Joomla\CMS\Factory;
 use Joomla\CMS\Form\Form;
+use Joomla\Database\DatabaseInterface;
+use Joomla\Event\EventInterface;
 use Joomla\Utilities\ArrayHelper;
 
 // phpcs:disable PSR1.Files.SideEffects
@@ -136,6 +139,8 @@ trait WorkflowPluginTrait
      *
      * Both empty: all workflows. Included not empty: only those. Excluded: never those.
      * A workflow in both lists (which the Workflowlists form rule refuses) is excluded.
+     * An unknown workflow (0) counts as included, unless the plugin is limited to
+     * included workflows.
      *
      * @param   integer  $workflowId  The workflow ID
      *
@@ -145,12 +150,12 @@ trait WorkflowPluginTrait
      */
     protected function checkIncludedAndExcludedWorkflows(int $workflowId): bool
     {
-        if ($workflowId <= 0) {
-            return false;
-        }
-
         $included = ArrayHelper::toInteger(array_filter((array) $this->params->get('workflows_included', [])));
         $excluded = ArrayHelper::toInteger(array_filter((array) $this->params->get('workflows_excluded', [])));
+
+        if ($workflowId <= 0) {
+            return empty($included);
+        }
 
         if (\in_array($workflowId, $excluded, true)) {
             return false;
@@ -174,6 +179,147 @@ trait WorkflowPluginTrait
         return \is_object($transition)
             && isset($transition->workflow_id)
             && $this->checkIncludedAndExcludedWorkflows((int) $transition->workflow_id);
+    }
+
+    /**
+     * Check if the plugin works in the workflow of an item.
+     *
+     * An existing item is in the workflow of its stage; a new item (ID 0) gets the
+     * workflow of its category.
+     *
+     * @param   string   $extension   The extension and section, e.g. "com_content.article"
+     * @param   integer  $itemId      The item ID, 0 for a new item
+     * @param   integer  $categoryId  The category of a new item
+     *
+     * @return  boolean
+     *
+     * @since   __DEPLOY_VERSION__
+     */
+    protected function checkItemWorkflow(string $extension, int $itemId, int $categoryId = 0): bool
+    {
+        if (!$this->hasWorkflowLists()) {
+            return true;
+        }
+
+        return $this->checkIncludedAndExcludedWorkflows($this->getWorkflowIdOfItem($extension, $itemId, $categoryId));
+    }
+
+    /**
+     * Check if the plugin works in the workflow of at least one of these items.
+     *
+     * @param   string     $extension  The extension and section, e.g. "com_content.article"
+     * @param   integer[]  $itemIds    The item IDs
+     *
+     * @return  boolean
+     *
+     * @since   __DEPLOY_VERSION__
+     */
+    protected function checkItemsWorkflow(string $extension, array $itemIds): bool
+    {
+        if (!$this->hasWorkflowLists()) {
+            return true;
+        }
+
+        foreach ($itemIds as $itemId) {
+            if ($this->checkItemWorkflow($extension, (int) $itemId)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Check if the plugin works in all workflows of an extension, so that it may change
+     * list views (e.g. hide toolbar buttons) for all items.
+     *
+     * @param   string  $extension  The extension and section, e.g. "com_content.article"
+     *
+     * @return  boolean
+     *
+     * @since   __DEPLOY_VERSION__
+     */
+    protected function checkAllWorkflowsOfExtension(string $extension): bool
+    {
+        if (!$this->hasWorkflowLists()) {
+            return true;
+        }
+
+        $db    = Factory::getContainer()->get(DatabaseInterface::class);
+        $query = $db->createQuery()
+            ->select($db->quoteName('id'))
+            ->from($db->quoteName('#__workflows'))
+            ->where($db->quoteName('extension') . ' = :extension')
+            ->bind(':extension', $extension);
+
+        foreach ($db->setQuery($query)->loadColumn() as $workflowId) {
+            if (!$this->checkIncludedAndExcludedWorkflows((int) $workflowId)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Check if the plugin uses a functionality in the workflow asked for by an
+     * onWorkflowFunctionalityUsed event (argument "workflowId", 0 or absent: any workflow).
+     *
+     * @param   EventInterface  $event  The onWorkflowFunctionalityUsed event
+     *
+     * @return  boolean
+     *
+     * @since   __DEPLOY_VERSION__
+     */
+    protected function checkFunctionalityUsedWorkflow(EventInterface $event): bool
+    {
+        $workflowId = (int) $event->getArgument('workflowId', 0);
+
+        return $workflowId <= 0 || $this->checkIncludedAndExcludedWorkflows($workflowId);
+    }
+
+    /**
+     * The workflow of an item: of its stage, or for a new item (ID 0) of its category.
+     *
+     * @param   string   $extension   The extension and section, e.g. "com_content.article"
+     * @param   integer  $itemId      The item ID, 0 for a new item
+     * @param   integer  $categoryId  The category of a new item
+     *
+     * @return  integer  The workflow ID, 0 if unknown
+     *
+     * @since   __DEPLOY_VERSION__
+     */
+    protected function getWorkflowIdOfItem(string $extension, int $itemId, int $categoryId = 0): int
+    {
+        static $workflowIds = [];
+
+        $key = $extension . '.' . $itemId . '.' . $categoryId;
+
+        if (!isset($workflowIds[$key])) {
+            $workflow = new Workflow($extension, $this->getApplication() ?? $this->app);
+
+            if ($itemId > 0) {
+                $association       = $workflow->getAssociation($itemId);
+                $workflowIds[$key] = $association ? (int) $association->workflow_id : 0;
+            } else {
+                $workflowIds[$key] = $categoryId > 0 ? $workflow->getWorkflowIdByCategory($categoryId) : 0;
+            }
+        }
+
+        return $workflowIds[$key];
+    }
+
+    /**
+     * Whether the plugin is limited by "workflows_included" or "workflows_excluded".
+     *
+     * @return  boolean
+     *
+     * @since   __DEPLOY_VERSION__
+     */
+    private function hasWorkflowLists(): bool
+    {
+        return !empty(array_filter((array) $this->params->get('workflows_included', [])))
+            || !empty(array_filter((array) $this->params->get('workflows_excluded', [])));
     }
 
     /**

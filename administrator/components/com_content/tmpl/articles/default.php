@@ -66,8 +66,9 @@ if ($workflow_enabled) :
     $wa->useScript('com_workflow.admin-items-workflow-buttons')
     ->useScript('com_content.articles-status');
 
-    $workflow_state    = Factory::getApplication()->bootComponent('com_content')->isFunctionalityUsed('core.state', 'com_content.article');
-    $workflow_featured = Factory::getApplication()->bootComponent('com_content')->isFunctionalityUsed('core.featured', 'com_content.article');
+    $contentComponent  = Factory::getApplication()->bootComponent('com_content');
+    $workflow_state    = $contentComponent->isFunctionalityUsed('core.state', 'com_content.article');
+    $workflow_featured = $contentComponent->isFunctionalityUsed('core.featured', 'com_content.article');
 
     $this->filterForm->addControlField('transition_id', '');
 endif;
@@ -172,6 +173,10 @@ $assoc = Associations::isEnabled();
                             $canEditParCat        = $user->authorise('core.edit', 'com_content.category.' . $item->parent_category_id);
                             $canEditOwnParCat     = $user->authorise('core.edit.own', 'com_content.category.' . $item->parent_category_id) && $item->parent_category_uid == $userId;
 
+                            // Workflow plugins can be limited to some workflows: check the workflow of this article
+                            $itemWorkflowState    = $workflow_state && $contentComponent->isFunctionalityUsedInWorkflow('core.state', 'com_content.article', (int) $item->workflow_id);
+                            $itemWorkflowFeatured = $workflow_featured && $contentComponent->isFunctionalityUsedInWorkflow('core.featured', 'com_content.article', (int) $item->workflow_id);
+
                             // Transition button options
                             if ($workflow_enabled) {
                                 $options = [
@@ -233,7 +238,7 @@ $assoc = Associations::isEnabled();
                                 <?php
                                     $options = [
                                         'task_prefix' => 'articles.',
-                                        'disabled' => $workflow_featured || !$canChange,
+                                        'disabled' => $itemWorkflowFeatured || !$canChange,
                                         'id' => 'featured-' . $item->id
                                     ];
 
@@ -245,7 +250,7 @@ $assoc = Associations::isEnabled();
                                 <?php
                                     $options = [
                                         'task_prefix' => 'articles.',
-                                        'disabled' => $workflow_state || !$canChange,
+                                        'disabled' => $itemWorkflowState || !$canChange,
                                         'id' => 'state-' . $item->id,
                                         'category_published' => $item->category_published
                                     ];

@@ -170,6 +170,32 @@ class Workflow
     }
 
     /**
+     * The workflow that new items in a category get, by category ID.
+     *
+     * @param   integer  $catId  The category ID.
+     *
+     * @return  integer  The workflow ID, 0 if there is none
+     *
+     * @since   __DEPLOY_VERSION__
+     */
+    public function getWorkflowIdByCategory(int $catId): int
+    {
+        $stageId = (int) $this->getDefaultStageByCategory($catId);
+
+        if ($stageId <= 0) {
+            return 0;
+        }
+
+        $query = $this->db->createQuery()
+            ->select($this->db->quoteName('workflow_id'))
+            ->from($this->db->quoteName('#__workflow_stages'))
+            ->where($this->db->quoteName('id') . ' = :id')
+            ->bind(':id', $stageId, ParameterType::INTEGER);
+
+        return (int) $this->db->setQuery($query)->loadResult();
+    }
+
+    /**
      * Try to load a workflow default stage by category ID.
      *
      * @param   integer   $catId  The category ID.

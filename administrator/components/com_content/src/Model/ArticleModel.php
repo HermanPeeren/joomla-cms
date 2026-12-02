@@ -13,6 +13,7 @@ namespace Joomla\Component\Content\Administrator\Model;
 use Joomla\CMS\Date\Date;
 use Joomla\CMS\Event\AbstractEvent;
 use Joomla\CMS\Event\Model\AfterSaveEvent;
+use Joomla\CMS\Event\Model\BeforeBatchEvent;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Filter\InputFilter;
 use Joomla\CMS\Form\Form;
@@ -267,6 +268,10 @@ class ArticleModel extends AdminModel implements WorkflowModelInterface, Version
             if ($this->table instanceof TaggableTableInterface) {
                 $this->table->clearTagsHelper();
             }
+
+            // Let plugins (e.g. a workflow plugin that manages the category) check the move
+            $event = new BeforeBatchEvent($this->event_before_batch, ['src' => $this->table, 'type' => 'move']);
+            $dispatcher->dispatch($event->getName(), $event);
 
             // Check the row.
             if (!$this->table->check()) {
@@ -803,7 +808,7 @@ class ArticleModel extends AdminModel implements WorkflowModelInterface, Version
 
         if (parent::save($data)) {
             // Check if featured is set and if not managed by workflow
-            if (isset($data['featured']) && !$this->bootComponent('com_content')->isFunctionalityUsed('core.featured', 'com_content.article')) {
+            if (isset($data['featured']) && !$this->isFeaturedUsedByWorkflow((int) $this->getState($this->getName() . '.id'), (int) ($data['catid'] ?? 0))) {
                 if (
                     !$this->featured(
                         $this->getState($this->getName() . '.id'),
@@ -822,6 +827,31 @@ class ArticleModel extends AdminModel implements WorkflowModelInterface, Version
         }
 
         return false;
+    }
+
+    /**
+     * Whether a workflow plugin manages the featured state of an article, in the article's
+     * workflow (a new article gets the workflow of its category).
+     *
+     * @param   integer  $pk     The article ID
+     * @param   integer  $catId  The category ID, for a new article
+     *
+     * @return  boolean
+     *
+     * @since   __DEPLOY_VERSION__
+     */
+    protected function isFeaturedUsedByWorkflow(int $pk, int $catId): bool
+    {
+        $component = $this->bootComponent('com_content');
+
+        if (!$this->workflowEnabled || !$this->workflow) {
+            return $component->isFunctionalityUsed('core.featured', 'com_content.article');
+        }
+
+        $association = $pk > 0 ? $this->workflow->getAssociation($pk) : null;
+        $workflowId  = $association ? (int) $association->workflow_id : $this->workflow->getWorkflowIdByCategory($catId);
+
+        return $component->isFunctionalityUsedInWorkflow('core.featured', 'com_content.article', $workflowId);
     }
 
     /**

@@ -299,6 +299,11 @@ abstract class AdminModel extends FormModel
         $done = false;
         PluginHelper::importPlugin($this->events_map['batch']);
 
+        // Workflow plugins can guard what a workflow manages, e.g. the category
+        if ($this instanceof WorkflowModelInterface && method_exists($this, 'workflowBeforeBatch')) {
+            $this->workflowBeforeBatch();
+        }
+
         // Initialize re-usable member properties
         $this->initBatch();
 

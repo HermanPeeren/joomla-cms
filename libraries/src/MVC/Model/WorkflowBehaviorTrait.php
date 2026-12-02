@@ -167,6 +167,23 @@ trait WorkflowBehaviorTrait
     }
 
     /**
+     * Let workflow plugins take part in batch processing (onBeforeBatch), e.g. to keep
+     * the category or the access level that a workflow manages.
+     *
+     * @return  void
+     *
+     * @since   __DEPLOY_VERSION__
+     */
+    public function workflowBeforeBatch()
+    {
+        if (!$this->workflowEnabled) {
+            return;
+        }
+
+        $this->importWorkflowPlugins();
+    }
+
+    /**
      * Executing of relevant workflow methods
      *
      * @return  void

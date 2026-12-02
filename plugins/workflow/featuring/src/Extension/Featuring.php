@@ -133,6 +133,14 @@ final class Featuring extends CMSPlugin implements SubscriberInterface
         $table = $component->getMVCFactory()->createModel($modelName, $this->getApplication()->getName(), ['ignore_request' => true])
             ->getTable();
 
+        // A new item gets the workflow of its category
+        $itemId     = (int) ($data->{$table->getKeyName()} ?? $form->getValue($table->getKeyName()));
+        $categoryId = $table->hasField('catid') ? (int) ($data->{$table->getColumnAlias('catid')} ?? $form->getValue($table->getColumnAlias('catid'))) : 0;
+
+        if (!$this->checkItemWorkflow($context, $itemId, $categoryId)) {
+            return true;
+        }
+
         $fieldname = $table->getColumnAlias('featured');
 
         $options = $form->getField($fieldname)->options;
@@ -196,7 +204,10 @@ final class Featuring extends CMSPlugin implements SubscriberInterface
         // We need the single model context for checking for workflow
         $singularsection = InflectorFactory::create()->build()->singularize($section);
 
-        if (!$this->isSupported($component . '.' . $singularsection)) {
+        if (
+            !$this->isSupported($component . '.' . $singularsection)
+            || !$this->checkAllWorkflowsOfExtension($component . '.' . $singularsection)
+        ) {
             return;
         }
 
@@ -348,7 +359,7 @@ final class Featuring extends CMSPlugin implements SubscriberInterface
         $extension = $event->getArgument('extension');
         $pks       = $event->getArgument('pks');
 
-        if (!$this->isSupported($extension)) {
+        if (!$this->isSupported($extension) || !$this->checkItemsWorkflow($extension, $pks)) {
             return true;
         }
 
@@ -383,6 +394,10 @@ final class Featuring extends CMSPlugin implements SubscriberInterface
         /** @var TableInterface $table */
         $table   = $event->getItem();
         $data    = $event->getData();
+        if (!$this->checkItemWorkflow($context, (int) $table->getId(), $table->hasField('catid') ? (int) $table->{$table->getColumnAlias('catid')} : 0)) {
+            return true;
+        }
+
         $keyName = $table->getColumnAlias('featured');
 
         // Check for the old value
@@ -419,8 +434,9 @@ final class Featuring extends CMSPlugin implements SubscriberInterface
     {
         $subject = $event->getArgument('subject');
         $context = $event->getArgument('extension');
+        $itemId  = (int) substr((string) strrchr((string) $subject->item_id, '.'), 1);
 
-        if (!$this->isSupported($context)) {
+        if (!$this->isSupported($context) || !$this->checkItemWorkflow($context, $itemId)) {
             return;
         }
 
@@ -458,7 +474,7 @@ final class Featuring extends CMSPlugin implements SubscriberInterface
 
         $typeAlias = $parts[0] . (isset($parts[1]) ? '.' . $parts[1] : '');
 
-        if (!$this->isSupported($typeAlias)) {
+        if (!$this->isSupported($typeAlias) || !$this->checkItemWorkflow($typeAlias, (int) ($parts[2] ?? 0))) {
             return;
         }
 
@@ -539,7 +555,7 @@ final class Featuring extends CMSPlugin implements SubscriberInterface
     {
         $functionality = $event->getArgument('functionality');
 
-        if ($functionality !== 'core.featured') {
+        if ($functionality !== 'core.featured' || !$this->checkFunctionalityUsedWorkflow($event)) {
             return;
         }
 

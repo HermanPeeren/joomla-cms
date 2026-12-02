@@ -114,6 +114,57 @@ trait WorkflowServiceTrait
     }
 
     /**
+     * Check if the functionality is used by a plugin in a workflow.
+     *
+     * A workflow plugin can be limited to some workflows ("Included Workflows",
+     * "Excluded Workflows"). isFunctionalityUsed() tells whether a plugin uses the
+     * functionality in any workflow; this method tells it for one workflow, e.g. the
+     * workflow of the item being edited.
+     *
+     * @param   string   $functionality  The functionality
+     * @param   string   $extension      The extension
+     * @param   integer  $workflowId     The workflow ID
+     *
+     * @return  boolean
+     *
+     * @since   __DEPLOY_VERSION__
+     */
+    public function isFunctionalityUsedInWorkflow(string $functionality, string $extension, int $workflowId): bool
+    {
+        static $used = [];
+
+        $cacheKey = $extension . '.' . $functionality . '.' . $workflowId;
+
+        if (isset($used[$cacheKey])) {
+            return $used[$cacheKey];
+        }
+
+        $app = Factory::getApplication();
+
+        if (!($app instanceof DispatcherAwareInterface)) {
+            return false;
+        }
+
+        $eventResult = $app->getDispatcher()->dispatch(
+            'onWorkflowFunctionalityUsed',
+            AbstractEvent::create(
+                'onWorkflowFunctionalityUsed',
+                [
+                    'eventClass'    => WorkflowFunctionalityUsedEvent::class,
+                    'subject'       => $this,
+                    'extension'     => $extension,
+                    'functionality' => $functionality,
+                    'workflowId'    => $workflowId,
+                ]
+            )
+        );
+
+        $used[$cacheKey] = $eventResult->getArgument('used', false);
+
+        return $used[$cacheKey];
+    }
+
+    /**
      * Returns the model name, based on the context
      *
      * @param   string  $context  The context of the workflow
