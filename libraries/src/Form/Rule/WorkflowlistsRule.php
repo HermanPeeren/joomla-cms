@@ -87,7 +87,8 @@ class WorkflowlistsRule extends FormRule implements DatabaseAwareInterface
             $titles = [];
 
             foreach ($db->setQuery($query)->loadObjectList() as $workflow) {
-                $titles[] = Text::_($workflow->title) . ' (' . (int) $workflow->id . ')';
+                // Messages are shown as HTML; a workflow title has no filter of its own.
+                $titles[] = htmlspecialchars(Text::_($workflow->title), ENT_QUOTES, 'UTF-8') . ' (' . (int) $workflow->id . ')';
             }
 
             return $titles ?: array_map('strval', $ids);
