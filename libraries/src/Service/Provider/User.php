@@ -9,6 +9,7 @@
 
 namespace Joomla\CMS\Service\Provider;
 
+use Joomla\CMS\User\UserAccountService;
 use Joomla\CMS\User\UserFactory;
 use Joomla\CMS\User\UserFactoryInterface;
 use Joomla\Database\DatabaseInterface;
@@ -44,5 +45,19 @@ class User implements ServiceProviderInterface
                 },
                 true
             );
+
+        $container->share(
+            UserAccountService::class,
+            function (Container $container) {
+                return new UserAccountService(
+                    $container->get(DatabaseInterface::class),
+                    $container->get(UserFactoryInterface::class),
+                    $container->get('config'),
+                    // The session manager can only be created once the session exists, so resolve it on first use
+                    static fn () => $container->get('session.manager')
+                );
+            },
+            true
+        );
     }
 }

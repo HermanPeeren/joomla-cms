@@ -19,16 +19,11 @@ use Joomla\CMS\Authentication\Password\MD5Handler;
 use Joomla\CMS\Authentication\Password\PHPassHandler;
 use Joomla\CMS\Event\Model\PrepareDataEvent;
 use Joomla\CMS\Factory;
-use Joomla\CMS\Language\Text;
-use Joomla\CMS\Log\Log;
 use Joomla\CMS\Plugin\PluginHelper;
-use Joomla\CMS\Session\SessionManager;
 use Joomla\CMS\Uri\Uri;
 use Joomla\Crypt\Crypt;
-use Joomla\Database\Exception\ExecutionFailureException;
-use Joomla\Database\ParameterType;
+use Joomla\Database\DatabaseInterface;
 use Joomla\Event\DispatcherInterface;
-use Joomla\Utilities\ArrayHelper;
 
 \defined('_JEXEC') or die;
 
@@ -156,44 +151,16 @@ abstract class UserHelper
      *
      * @since   1.7.0
      * @throws  \RuntimeException
+     *
+     * @deprecated  __DEPLOY_VERSION__ will be removed in 8.0
+     *              Use Factory::getContainer()->get(UserAccountService::class)->addUserToGroup() instead
      */
     public static function addUserToGroup($userId, $groupId)
     {
-        // Cast as integer until method is typehinted.
-        $userId  = (int) $userId;
-        $groupId = (int) $groupId;
-
-        // Get the user object.
-        $user = new User($userId);
-
-        // Add the user to the group if necessary.
-        if (!\in_array($groupId, $user->groups)) {
-            // Check whether the group exists.
-            $db    = Factory::getDbo();
-            $query = $db->createQuery()
-                ->select($db->quoteName('id'))
-                ->from($db->quoteName('#__usergroups'))
-                ->where($db->quoteName('id') . ' = :groupId')
-                ->bind(':groupId', $groupId, ParameterType::INTEGER);
-            $db->setQuery($query);
-
-            // If the group does not exist, return an exception.
-            if ($db->loadResult() === null) {
-                throw new \RuntimeException('Access Usergroup Invalid');
-            }
-
-            // Add the group data to the user object.
-            $user->groups[$groupId] = $groupId;
-
-            // Reindex the array for prepared statements binding
-            $user->groups = array_values($user->groups);
-
-            // Store the user object.
-            $user->save();
-        }
+        $user = self::getAccountService()->addUserToGroup((int) $userId, (int) $groupId);
 
         // Set the group data for any preloaded user objects.
-        $temp         = User::getInstance($userId);
+        $temp         = User::getInstance((int) $userId);
         $temp->groups = $user->groups;
 
         if (Factory::getApplication()->getSession()->getId()) {
@@ -274,32 +241,13 @@ abstract class UserHelper
      * @return  boolean  True on success
      *
      * @since   1.7.0
+     *
+     * @deprecated  __DEPLOY_VERSION__ will be removed in 8.0
+     *              Use Factory::getContainer()->get(UserAccountService::class)->setUserGroups() instead
      */
     public static function setUserGroups($userId, $groups)
     {
-        // Get the user object.
-        $user = User::getInstance((int) $userId);
-
-        // Set the group ids.
-        $groups       = ArrayHelper::toInteger($groups);
-        $user->groups = $groups;
-
-        // Get the titles for the user groups.
-        $db    = Factory::getDbo();
-        $query = $db->createQuery()
-            ->select($db->quoteName(['id', 'title']))
-            ->from($db->quoteName('#__usergroups'))
-            ->whereIn($db->quoteName('id'), $user->groups);
-        $db->setQuery($query);
-        $results = $db->loadObjectList();
-
-        // Set the titles for the user groups.
-        foreach ($results as $result) {
-            $user->groups[$result->id] = $result->id;
-        }
-
-        // Store the user object.
-        $user->save();
+        $user = self::getAccountService()->setUserGroups((int) $userId, (array) $groups);
 
         // Set the group data for any preloaded user objects.
         $temp         = Factory::getUser((int) $userId);
@@ -359,42 +307,13 @@ abstract class UserHelper
      * @return  boolean  True on success
      *
      * @since   1.7.0
+     *
+     * @deprecated  __DEPLOY_VERSION__ will be removed in 8.0
+     *              Use Factory::getContainer()->get(UserAccountService::class)->activateUser() instead
      */
     public static function activateUser($activation)
     {
-        $db       = Factory::getDbo();
-
-        // Let's get the id of the user we want to activate
-        $query = $db->createQuery()
-            ->select($db->quoteName('id'))
-            ->from($db->quoteName('#__users'))
-            ->where($db->quoteName('activation') . ' = :activation')
-            ->where($db->quoteName('block') . ' = 1')
-            ->where($db->quoteName('lastvisitDate') . ' IS NULL')
-            ->bind(':activation', $activation);
-        $db->setQuery($query);
-        $id = (int) $db->loadResult();
-
-        // Is it a valid user to activate?
-        if ($id) {
-            $user = User::getInstance($id);
-
-            $user->block      = 0;
-            $user->activation = '';
-
-            // Time to take care of business.... store the user.
-            if (!$user->save()) {
-                Log::add($user->getError(), Log::WARNING, 'jerror');
-
-                return false;
-            }
-        } else {
-            Log::add(Text::_('JLIB_USER_ERROR_UNABLE_TO_FIND_USER'), Log::WARNING, 'jerror');
-
-            return false;
-        }
-
-        return true;
+        return self::getAccountService()->activateUser((string) $activation);
     }
 
     /**
@@ -405,20 +324,14 @@ abstract class UserHelper
      * @return  integer  The user id or 0 if not found.
      *
      * @since   1.7.0
+     *
+     * @deprecated  __DEPLOY_VERSION__ will be removed in 8.0
+     *              Use Factory::getContainer()->get(UserAccountService::class)->getUserIdByUsername() instead
      */
     public static function getUserId($username)
     {
-        // Initialise some variables
-        $db    = Factory::getDbo();
-        $query = $db->createQuery()
-            ->select($db->quoteName('id'))
-            ->from($db->quoteName('#__users'))
-            ->where($db->quoteName('username') . ' = :username')
-            ->bind(':username', $username)
-            ->setLimit(1);
-        $db->setQuery($query);
-
-        return $db->loadResult();
+        // Keep the old return value: null when the user does not exist
+        return self::getAccountService()->getUserIdByUsername((string) $username) ?: null;
     }
 
     /**
@@ -595,70 +508,45 @@ abstract class UserHelper
      * @return  boolean
      *
      * @since   3.9.28
+     *
+     * @deprecated  __DEPLOY_VERSION__ will be removed in 8.0
+     *              Use Factory::getContainer()->get(UserAccountService::class)->destroyUserSessions() instead
      */
     public static function destroyUserSessions($userId, $keepCurrent = false, $clientId = null)
     {
-        $app = Factory::getApplication();
+        $keepSessionId = $keepCurrent ? Factory::getApplication()->getSession()->getId() : null;
 
-        // Destroy all sessions for the user account if able
-        if (!$app->get('session_metadata', true)) {
-            return false;
+        return self::getAccountService()->destroyUserSessions(
+            (int) $userId,
+            $keepSessionId,
+            $clientId === null ? null : (int) $clientId
+        );
+    }
+
+    /**
+     * Returns the user account service that the deprecated static methods forward to.
+     *
+     * @return  UserAccountService
+     *
+     * @since   __DEPLOY_VERSION__
+     */
+    private static function getAccountService(): UserAccountService
+    {
+        $container = Factory::getContainer();
+
+        if ($container->has(UserAccountService::class)) {
+            return $container->get(UserAccountService::class);
         }
 
-        $db = Factory::getDbo();
-
-        try {
-            $userId = (int) $userId;
-
-            $query = $db->createQuery()
-                ->select($db->quoteName('session_id'))
-                ->from($db->quoteName('#__session'))
-                ->where($db->quoteName('userid') . ' = :userid')
-                ->bind(':userid', $userId, ParameterType::INTEGER);
-
-            if ($clientId !== null) {
-                $clientId = (int) $clientId;
-
-                $query->where($db->quoteName('client_id') . ' = :client_id')
-                    ->bind(':client_id', $clientId, ParameterType::INTEGER);
-            }
-
-            $sessionIds = $db->setQuery($query)->loadColumn();
-        } catch (ExecutionFailureException $e) {
-            return false;
-        }
-
-        // Convert PostgreSQL Session IDs into strings (see GitHub #33822)
-        foreach ($sessionIds as &$sessionId) {
-            if (\is_resource($sessionId) && get_resource_type($sessionId) === 'stream') {
-                $sessionId = stream_get_contents($sessionId);
-            }
-        }
-
-        // If true, removes the current session id from the purge list
-        if ($keepCurrent) {
-            $sessionIds = array_diff($sessionIds, [$app->getSession()->getId()]);
-        }
-
-        // If there aren't any active sessions then there's nothing to do here
-        if (empty($sessionIds)) {
-            return false;
-        }
-
-        /** @var SessionManager $sessionManager */
-        $sessionManager = Factory::getContainer()->get('session.manager');
-        $sessionManager->destroySessions($sessionIds);
-
-        try {
-            $db->setQuery(
-                $db->createQuery()
-                    ->delete($db->quoteName('#__session'))
-                    ->whereIn($db->quoteName('session_id'), $sessionIds, ParameterType::LARGE_OBJECT)
-            )->execute();
-        } catch (ExecutionFailureException) {
-            // No issue, let things go
-        }
-
-        return true;
+        /*
+         * The service is not registered when the container was built by an older version of the service provider,
+         * as happens in the request that runs a core update. Build it here with the same dependencies.
+         */
+        return new UserAccountService(
+            $container->get(DatabaseInterface::class),
+            $container->get(UserFactoryInterface::class),
+            $container->get('config'),
+            static fn () => $container->get('session.manager')
+        );
     }
 }
